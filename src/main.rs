@@ -1,5 +1,6 @@
 mod app;
 mod config;
+mod downloads;
 mod server;
 mod utils;
 

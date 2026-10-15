@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::json;
 
-use crate::app::ipc::event::IpcEventDiscord;
+use crate::app::ipc::event::{IpcEventDiscord, IpcEventDownloads};
 
 use super::{
     TRANSPORT_NAME, VERSION,
@@ -31,7 +31,11 @@ impl TryFrom<IpcEvent> for IpcMessageResponse {
                 args: None,
                 data: Some(json!({
                     "transport": {
-                        "properties": [[], ["", "shellVersion", "", VERSION]],
+                        "properties": [
+                            [],
+                            ["", "shellVersion", "", VERSION],
+                            ["", "downloads", "", "true"]
+                        ],
                         "signals": [],
                         "methods": [["onEvent"]]
                     }
@@ -115,6 +119,13 @@ impl TryFrom<IpcEvent> for IpcMessageResponse {
                 args: Some(json!(["discord-status", {
                     "connected": connected
                 }])),
+            }),
+            IpcEvent::Downloads(IpcEventDownloads::Changed(downloads)) => Ok(IpcMessageResponse {
+                id: 1,
+                r#type: 1,
+                object: TRANSPORT_NAME.to_owned(),
+                data: None,
+                args: Some(json!(["downloads-changed", downloads])),
             }),
             _ => Err("Failed to convert IpcEvent to IpcMessageResponse"),
         }

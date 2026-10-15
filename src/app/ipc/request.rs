@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::app::ipc::event::IpcEventDiscord;
+use crate::app::ipc::event::{IpcEventDiscord, IpcEventDownloads};
 
 use super::event::{IpcEvent, IpcEventMpv};
 
@@ -128,10 +128,27 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
                             "discord-clear-activity" => {
                                 Ok(IpcEvent::Discord(IpcEventDiscord::ClearActivity))
                             }
+                            "downloads-list" => Ok(IpcEvent::Downloads(IpcEventDownloads::List)),
+                            "download-start" => {
+                                let data = serde_json::from_value(data)
+                                    .map_err(|_| "Invalid download-start object")?;
+
+                                Ok(IpcEvent::Downloads(IpcEventDownloads::Start(data)))
+                            }
+                            "download-pause" | "download-resume" | "download-remove" => {
+                                let id = data.as_str().ok_or("Invalid download id")?.to_owned();
+
+                                Ok(IpcEvent::Downloads(match name {
+                                    "download-pause" => IpcEventDownloads::Pause(id),
+                                    "download-resume" => IpcEventDownloads::Resume(id),
+                                    _ => IpcEventDownloads::Remove(id),
+                                }))
+                            }
                             method => Err(format!("Invalid method: {method}")),
                         },
                         None => match name {
                             "app-ready" => Ok(IpcEvent::Ready),
+                            "downloads-list" => Ok(IpcEvent::Downloads(IpcEventDownloads::List)),
                             "quit" => Ok(IpcEvent::Quit),
                             method => Err(format!("Invalid method: {method}")),
                         },

@@ -10,7 +10,7 @@ use crate::{
         discord::Discord,
         ipc::{
             self,
-            event::{IpcEvent, IpcEventDiscord, IpcEventMpv},
+            event::{IpcEvent, IpcEventDiscord, IpcEventDownloads, IpcEventMpv},
         },
         mpris::Mpris,
         tray::Tray,
@@ -18,6 +18,8 @@ use crate::{
         webview::WebView,
         window::Window,
     },
+    config::DATA_DIR,
+    downloads::Downloads,
     spawn_local, utils,
 };
 
@@ -74,6 +76,12 @@ impl ApplicationImpl for Application {
         let mpris = Mpris::default();
         let discord = Discord::new();
 
+        let (downloads_sender, downloads_receiver) = flume::unbounded();
+        let data_dir = dirs::data_dir()
+            .expect("Failed to get data dir")
+            .join(DATA_DIR);
+        let downloads = Downloads::new(&data_dir, Downloads::default_out_dir(), downloads_sender);
+
         let startup_url = self.startup_url.borrow();
         let dev_mode = self.dev_mode.get();
 
@@ -125,6 +133,18 @@ impl ApplicationImpl for Application {
                 ))));
 
                 webview.send(&message);
+            }
+        ));
+
+        spawn_local!(clone!(
+            #[weak]
+            webview,
+            async move {
+                while let Ok(list) = downloads_receiver.recv_async().await {
+                    let message =
+                        ipc::create_response(IpcEvent::Downloads(IpcEventDownloads::Changed(list)));
+                    webview.send(&message);
+                }
             }
         ));
 
@@ -186,6 +206,19 @@ impl ApplicationImpl for Application {
                                 discord.set_activity(details, state, image)
                             }
                             IpcEventDiscord::ClearActivity => discord.clear_activity(),
+                            _ => {}
+                        },
+                        IpcEvent::Downloads(event) => match event {
+                            IpcEventDownloads::List => {
+                                let message = ipc::create_response(IpcEvent::Downloads(
+                                    IpcEventDownloads::Changed(downloads.list()),
+                                ));
+                                webview.send(&message);
+                            }
+                            IpcEventDownloads::Start(request) => downloads.start(request),
+                            IpcEventDownloads::Pause(id) => downloads.pause(&id),
+                            IpcEventDownloads::Resume(id) => downloads.resume(&id),
+                            IpcEventDownloads::Remove(id) => downloads.remove(&id),
                             _ => {}
                         },
                         IpcEvent::Mpv(event) => match event {
